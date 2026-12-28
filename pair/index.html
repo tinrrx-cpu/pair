@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>pair</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Strictly enforce ultra-minimal design requirements */
+        :root {
+            --bg-color: #F8F9FA;
+            --text-color: #1B1B1B;
+            --surface-color: #ECEEEF;
+            --surface-hover: #E2E5E7;
+            --bubble-mine: #E2E5E7;
+            --bubble-other: #FFFFFF;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Apple SD Gothic Neo", sans-serif;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            background-color: var(--bg-color);
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            position: relative;
+        }
+
+        .scroll-area {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 16px;
+        }
+        .scroll-area::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Exact 9.5pt font size for chat messages and feed posts */
+        .text-95pt {
+            font-size: 9.5pt !important;
+            line-height: 1.5;
+            color: var(--text-color);
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        .input-flat {
+            width: 100%;
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            padding: 12px 14px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+        .input-flat::placeholder {
+            color: #777777;
+        }
+
+        .btn-flat {
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            text-align: center;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-flat:active {
+            background-color: var(--surface-hover);
+        }
+
+        .btn-dark {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            text-align: center;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-dark:active {
+            opacity: 0.85;
+        }
+
+        .btn-text {
+            background: transparent;
+            color: var(--text-color);
+            padding: 6px 8px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .chip {
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .chip.selected {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+        }
+
+        .avatar {
+            border-radius: 50%;
+            object-fit: cover;
+            background-color: var(--surface-color);
+            flex-shrink: 0;
+        }
+
+        .bubble-mine {
+            background-color: var(--bubble-mine);
+            color: var(--text-color);
+            padding: 9px 12px;
+            border-radius: 14px;
+            max-width: 78%;
+            align-self: flex-end;
+        }
+        .bubble-other {
+            background-color: var(--bubble-other);
+            color: var(--text-color);
+            padding: 9px 12px;
+            border-radius: 14px;
+            max-width: 78%;
+            align-self: flex-start;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(27, 27, 27, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            padding: 20px;
+        }
+        .modal-box {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            width: 100%;
+            max-width: 340px;
+            border-radius: 14px;
+            padding: 22px 20px;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Auth Screen (Login / Quiz-gated Signup) -->
+        <div id="screen-auth" class="scroll-area flex flex-col justify-center">
+            <div class="mb-8 text-center">
+                <h1 class="text-2xl font-semibold tracking-tight">pair</h1>
+            </div>
+
+            <div class="flex gap-2 mb-6">
+                <button id="tab-login" class="flex-1 btn-dark" onclick="setAuthMode('login')">로그인</button>
+                <button id="tab-signup" class="flex-1 btn-flat" onclick="setAuthMode('signup')">회원가입</button>
+            </div>
+
+            <div id="auth-message" class="hidden mb-4 p-3 rounded-lg bg-[#ECEEEF] text-[12px] text-center"></div>
+
+            <form id="form-login" class="flex flex-col gap-3" onsubmit="handleLogin(event)">
+                <input type="text" id="login-id" class="input-flat" placeholder="아이디" autocomplete="username" required>
+                <input type="password" id="login-pw" class="input-flat" placeholder="비밀번호" autocomplete="current-password" required>
+                <button type="submit" id="btn-login-submit" class="btn-dark mt-2">로그인</button>
+            </form>
+
+            <form id="form-signup" class="hidden flex flex-col gap-3 pb-10" onsubmit="handleSignup(event)">
+                <input type="text" id="signup-id" class="input-flat" placeholder="아이디" autocomplete="off" required>
+                <input type="password" id="signup-pw" class="input-flat" placeholder="비밀번호" autocomplete="new-password" required>
+
+                <div class="mt-3 flex flex-col gap-3">
+                    <div>
+                        <label class="block text-[12px] mb-1">문제 1: asked 내 가장 활발한 구인 피드의 이름은?</label>
+                        <input type="text" id="quiz-1" class="input-flat" placeholder="정답 입력" required>
+                    </div>
+                    <div>
+                        <label class="block text-[12px] mb-1">문제 2: asked 내 비밀 댓글을 적기 위해 사용되는 특수 문자는?</label>
+                        <input type="text" id="quiz-2" class="input-flat" placeholder="정답 입력" required>
+                    </div>
+                    <div>
+                        <label class="block text-[12px] mb-1">문제 3: 찾기 계정의 아이디는?</label>
+                        <input type="text" id="quiz-3" class="input-flat" placeholder="정답 입력" required>
+                    </div>
+                </div>
+
+                <button type="submit" id="btn-signup-submit" class="btn-dark mt-4">가입하기</button>
+            </form>
+        </div>
+
+        <!-- Profile Setup Screen (shown right after signup) -->
+        <div id="screen-profile-setup" class="hidden scroll-area pb-12">
+            <h2 class="text-lg font-semibold mb-6">프로필 설정</h2>
+            <div id="setup-message" class="hidden mb-4 p-3 rounded-lg bg-[#ECEEEF] text-[12px] text-center"></div>
+            <div id="profile-setup-form-container"></div>
+        </div>
+
+        <!-- Main App Shell -->
+        <div id="screen-main" class="hidden flex flex-col h-full w-full">
+            <header class="flex items-center justify-between px-4 py-3 shrink-0 bg-[#F8F9FA]">
+                <span id="header-title" class="text-[16px] font-semibold">피드</span>
+            </header>
+
+            <!-- Feed Tab -->
+            <div id="tab-feed" class="scroll-area flex flex-col gap-4">
+                <div class="flex flex-col gap-2">
+                    <textarea id="feed-input" rows="3" class="input-flat resize-none text-95pt" placeholder="글을 작성해 주세요"></textarea>
+                    <div id="feed-error" class="hidden p-2 rounded-lg bg-[#ECEEEF] text-[12px]"></div>
+                    <div class="flex justify-end">
+                        <button class="btn-dark px-5 py-2 text-[13px]" onclick="handleCreatePost()">게시</button>
+                    </div>
+                </div>
+                <div id="feed-list" class="flex flex-col gap-3 mt-2 pb-4"></div>
+            </div>
+
+            <!-- Members Tab -->
+            <div id="tab-members" class="hidden scroll-area flex flex-col gap-5">
+                <div id="incoming-requests-section" class="hidden flex flex-col gap-2">
+                    <div class="text-[13px] font-semibold">친구 요청</div>
+                    <div id="incoming-requests-list" class="flex flex-col gap-2"></div>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <div class="text-[13px] font-semibold">전체 회원</div>
+                    <div id="members-list" class="flex flex-col gap-2 pb-4"></div>
+                </div>
+            </div>
+
+            <!-- Chat List Tab -->
+            <div id="tab-chats" class="hidden scroll-area flex flex-col gap-2">
+                <div id="chat-list" class="flex flex-col gap-2 pb-4"></div>
+            </div>
+
+            <!-- Profile Tab -->
+            <div id="tab-profile" class="hidden scroll-area flex flex-col gap-6 pb-10">
+                <div id="profile-edit-message" class="hidden p-3 rounded-lg bg-[#ECEEEF] text-[12px] text-center"></div>
+                <div id="profile-edit-form-container"></div>
+                <div class="pt-4 flex flex-col gap-2">
+                    <button class="btn-flat w-full" onclick="toggleBackendConfigDrawer()">연결 설정 (Supabase / Firebase)</button>
+                    <button class="btn-flat w-full" onclick="handleLogout()">로그아웃</button>
+                </div>
+            </div>
+
+            <!-- Compact Backend Config Drawer -->
+            <div id="drawer-backend-config" class="hidden flex flex-col h-full w-full absolute inset-0 bg-[#F8F9FA] z-20">
+                <header class="flex items-center justify-between px-4 py-3 shrink-0 bg-[#F8F9FA]">
+                    <button class="btn-text pl-0 font-medium" onclick="toggleBackendConfigDrawer()">닫기</button>
+                    <span class="text-[15px] font-semibold">연결 설정</span>
+                    <span class="w-10"></span>
+                </header>
+                <div class="scroll-area flex flex-col gap-4 pb-10">
+                    <div class="text-[12px] opacity-70 leading-relaxed">
+                        Cloudflare Pages, Vercel, Netlify 배포 시 Supabase 또는 Firebase 설정을 연결할 수 있습니다. 미설정 시 로컬 미리보기 모드로 동작합니다.
+                    </div>
+                    <div>
+                        <label class="block text-[12px] mb-1">백엔드 모드</label>
+                        <select id="cfg-provider" class="input-flat" onchange="renderConfigProviderFields()">
+                            <option value="preview">로컬 미리보기 (서버 없음)</option>
+                            <option value="supabase">Supabase (무료 티어)</option>
+                            <option value="firebase">Firebase Firestore</option>
+                        </select>
+                    </div>
+                    <div id="cfg-fields" class="flex flex-col gap-3"></div>
+                    <div id="cfg-status" class="hidden p-3 rounded-lg bg-[#ECEEEF] text-[12px] text-center"></div>
+                    <button class="btn-dark w-full mt-2" onclick="saveBackendConfig()">저장 및 재연결</button>
+                </div>
+            </div>
+
+            <!-- 1:1 Text-Only Chat Room Screen -->
+            <div id="screen-chat-room" class="hidden flex flex-col h-full w-full absolute inset-0 bg-[#F8F9FA] z-20">
+                <header class="flex items-center justify-between px-4 py-3 shrink-0 bg-[#F8F9FA]">
+                    <div class="flex items-center gap-2">
+                        <button class="btn-text pl-0 font-medium" onclick="closeChatRoom()">이전</button>
+                        <span id="chat-room-title" class="text-[15px] font-semibold"></span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button class="btn-text text-[12px]" onclick="handleReportUser()">신고</button>
+                        <button class="btn-text text-[12px]" onclick="handleLeaveChat()">대화 나가기</button>
+                    </div>
+                </header>
+
+                <div id="chat-messages-area" class="scroll-area flex flex-col gap-2"></div>
+
+                <div id="chat-banned-notice" class="hidden flex-1 flex items-center justify-center p-6 text-center text-[14px]">
+                    타 회원에 의해 신고된 사용자입니다
+                </div>
+
+                <form id="chat-input-form" class="flex items-center gap-2 px-4 py-3 bg-[#F8F9FA] shrink-0" onsubmit="handleSendMessage(event)">
+                    <input type="text" id="chat-input" class="input-flat flex-1 text-95pt py-2.5" placeholder="메시지 입력" autocomplete="off">
+                    <button type="submit" class="btn-dark py-2.5 px-4 text-[13px] shrink-0">전송</button>
+                </form>
+            </div>
+
+            <!-- Bottom Navigation (Text-only, no icons) -->
+            <nav id="bottom-nav" class="flex items-center justify-around bg-[#F8F9FA] shrink-0 py-3 px-2">
+                <button class="nav-btn text-[14px] font-semibold px-3 py-2" data-tab="feed" onclick="switchTab('feed')">피드</button>
+                <button class="nav-btn text-[14px] font-normal px-3 py-2 opacity-60" data-tab="members" onclick="switchTab('members')">회원</button>
+                <button class="nav-btn text-[14px] font-normal px-3 py-2 opacity-60" data-tab="chats" onclick="switchTab('chats')">대화</button>
+                <button class="nav-btn text-[14px] font-normal px-3 py-2 opacity-60" data-tab="profile" onclick="switchTab('profile')">프로필</button>
+            </nav>
+        </div>
+
+        <!-- Modal -->
+        <div id="modal-overlay" class="modal-overlay hidden" onclick="handleModalBackdropClick(event)">
+            <div class="modal-box">
+                <div id="modal-content"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            updateDoc,
+            deleteDoc,
+            addDoc,
+            collection,
+            onSnapshot,
+            getDocs
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- FIREBASE INITIALIZATION ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'pair-app';
+        const DEFAULT_FIREBASE_CONFIG = typeof __firebase_config !== 'undefined'
+            ? JSON.parse(__firebase_config)
+            : {
+                apiKey: "AIzaSyDrdDeFIhFTpWkPBB-gdI_Dgo7kEVRb_rk",
+                authDomain: "pair-cb10a.firebaseapp.com",
+                projectId: "pair-cb10a",
+                storageBucket: "pair-cb10a.firebasestorage.app",
+                messagingSenderId: "847230363169",
+                appId: "1:847230363169:web:c8ad21565782989cf8a560",
+                measurementId: "G-ZLQB7EXHJR"
+            };
+
+        const DEFAULT_SUPABASE_CONFIG = { url: '', anonKey: '' };
+        const RUNTIME_CONFIG_KEY = 'pair_backend_config_v1';
+        const PREVIEW_STORE_KEY = 'pair_preview_store_v1';
+
+        function loadBackendConfig() {
+            try {
+                const raw = sessionStorage.getItem(RUNTIME_CONFIG_KEY);
+                if (raw) return JSON.parse(raw);
+            } catch (_) {}
+            if (DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.projectId) {
+                return { provider: 'firebase', firebase: DEFAULT_FIREBASE_CONFIG, supabase: DEFAULT_SUPABASE_CONFIG };
+            }
+            return { provider: 'preview', firebase: DEFAULT_FIREBASE_CONFIG, supabase: DEFAULT_SUPABASE_CONFIG };
+        }
+
+        let backendConfig = loadBackendConfig();
+        let auth = null, db = null, sbClient = null;
+        let sbPollTimer = null;
+
+        const usersCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'users');
+        const userDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'users', id);
+        const postsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'posts');
+        const requestsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'friendRequests');
+        const requestDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'friendRequests', id);
+        const chatMessagesCol = (chatKey) => collection(db, 'artifacts', appId, 'public', 'data', `messages_${chatKey}`);
+        const chatMessageDoc = (chatKey, msgId) => doc(db, 'artifacts', appId, 'public', 'data', `messages_${chatKey}`, msgId);
+        const reportsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'reports');
+
+        const GROUP_OPTIONS = [
+            { group: 'CORTIS', members: ['마틴', '제임스', '주훈', '성현', '건호'] },
+            { group: '82MAJOR', members: ['성일', '예찬', '성모', '성빈', '석준', '도균'] },
+            { group: 'NCT WISH', members: ['시온', '리쿠', '유우시', '대영', '료', '사쿠야'] },
+            { group: 'ENHYPEN', members: ['정원', '희승', '제이', '제이크', '성훈', '선우', '니키'] },
+            { group: 'TWS', members: ['신유', '도훈', '영재', '한진', '지훈', '경민'] },
+            { group: 'BND', members: ['성호', '리우', '재현', '태산', '이한', '운학'] },
+            { group: 'ALD1', members: ['리오', '건우', '상원', '안신', '상현'] }
+        ];
+        const AGE_OPTIONS = ['초반', '중반', '후반'];
+        const PURPOSE_OPTIONS = ['친목', '연애'];
+        const BANNED_WORDS = [
+            '시발', '씨발', 'ㅅㅂ', 'ㅆㅂ', '병신', 'ㅂㅅ', '미친', '개새끼', '존나', 'ㅈㄴ',
+            '죽어', '꺼져', '찌질', '찐따', '한남', '한녀', '창녀', '걸레', '느금', '엠창',
+            'fuck', 'shit', 'bitch', 'asshole', 'idiot', 'stupid', 'trash'
+        ];
+        const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+
+        let state = {
+            authReady: false,
+            currentUser: null,
+            currentTab: 'feed',
+            activeChatPartnerId: null,
+            seen14DayNoticeFor: {},
+            usersMap: {},
+            posts: [],
+            friendRequests: [],
+            activeMessages: [],
+            unsubscribes: [],
+            unsubChat: null
+        };
+
+        let formDraft = { age: '', purpose: '', group: '', member: '', photo: '' };
+
+        function getPreviewStore() {
+            try {
+                const raw = sessionStorage.getItem(PREVIEW_STORE_KEY);
+                if (raw) return JSON.parse(raw);
+            } catch (_) {}
+            return {
+                users: {
+                    demo_user: {
+                        id: 'demo_user', pw: '1234', age: '중반', purpose: '친목',
+                        group: 'NCT WISH', member: '시온', photo: '', profileCompleted: true, banned: false
+                    }
+                },
+                posts: [{ id: 'p1', authorId: 'demo_user', text: '로컬 미리보기 모드입니다.', createdAt: Date.now() }],
+                friendRequests: {},
+                messages: {},
+                reports: []
+            };
+        }
+        function savePreviewStore(store) {
+            try { sessionStorage.setItem(PREVIEW_STORE_KEY, JSON.stringify(store)); } catch (_) {}
+        }
+
+        async function ensureFirebaseAuth() {
+            if (!auth) return;
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                state.authReady = true;
+            } catch (err) {
+                console.error('Firebase Auth error:', err);
+            }
+        }
+
+        async function initBackendClient() {
+            const p = backendConfig.provider;
+            if (p === 'firebase' && backendConfig.firebase?.apiKey && backendConfig.firebase?.projectId) {
+                const app = initializeApp(backendConfig.firebase, 'pair_' + Date.now());
+                auth = getAuth(app);
+                db = getFirestore(app);
+                await ensureFirebaseAuth();
+            } else if (p === 'supabase' && backendConfig.supabase?.url && backendConfig.supabase?.anonKey) {
+                const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+                sbClient = createClient(backendConfig.supabase.url, backendConfig.supabase.anonKey);
+                state.authReady = true;
+            } else {
+                state.authReady = true;
+            }
+        }
+        initBackendClient();
+
+        const backend = {
+            async getUser(id) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    const snap = await getDoc(userDoc(id));
+                    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    const { data } = await sbClient.from('pair_users').select('*').eq('id', id).maybeSingle();
+                    return data || null;
+                }
+                return getPreviewStore().users[id] || null;
+            },
+            async createUser(id, userObj) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await setDoc(userDoc(id), userObj);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_users').insert(userObj);
+                    return;
+                }
+                const store = getPreviewStore();
+                store.users[id] = userObj;
+                savePreviewStore(store);
+            },
+            async updateUser(id, patch) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await updateDoc(userDoc(id), patch);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_users').update(patch).eq('id', id);
+                    return;
+                }
+                const store = getPreviewStore();
+                store.users[id] = { ...(store.users[id] || {}), ...patch };
+                savePreviewStore(store);
+            },
+            async createPost(postObj) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await addDoc(postsCol(), postObj);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_posts').insert(postObj);
+                    return;
+                }
+                const store = getPreviewStore();
+                store.posts.unshift({ id: 'p_' + Date.now(), ...postObj });
+                savePreviewStore(store);
+            },
+            async upsertFriendRequest(reqKey, reqObj) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await setDoc(requestDoc(reqKey), reqObj);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_friend_requests').upsert({ id: reqKey, ...reqObj });
+                    return;
+                }
+                const store = getPreviewStore();
+                store.friendRequests[reqKey] = { id: reqKey, ...reqObj };
+                savePreviewStore(store);
+            },
+            async updateFriendRequest(reqId, patch) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await updateDoc(requestDoc(reqId), patch);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_friend_requests').update(patch).eq('id', reqId);
+                    return;
+                }
+                const store = getPreviewStore();
+                if (store.friendRequests[reqId]) {
+                    store.friendRequests[reqId] = { ...store.friendRequests[reqId], ...patch };
+                    savePreviewStore(store);
+                }
+            },
+            async sendMessage(chatKey, msgObj) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await addDoc(chatMessagesCol(chatKey), msgObj);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_messages').insert({ chat_key: chatKey, ...msgObj });
+                    return;
+                }
+                const store = getPreviewStore();
+                if (!store.messages[chatKey]) store.messages[chatKey] = [];
+                store.messages[chatKey].push({ id: 'm_' + Date.now(), ...msgObj });
+                savePreviewStore(store);
+            },
+            async deleteExpiredOrAllMessages(chatKey, onlyExpired = false) {
+                const now = Date.now();
+                if (backendConfig.provider === 'firebase' && db) {
+                    const snap = await getDocs(chatMessagesCol(chatKey));
+                    const deletions = [];
+                    snap.forEach(d => {
+                        const createdAt = d.data().createdAt || 0;
+                        if (!onlyExpired || (now - createdAt >= FOURTEEN_DAYS_MS)) {
+                            deletions.push(deleteDoc(chatMessageDoc(chatKey, d.id)));
+                        }
+                    });
+                    await Promise.all(deletions);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    if (onlyExpired) {
+                        await sbClient.from('pair_messages').delete().eq('chat_key', chatKey).lt('createdAt', now - FOURTEEN_DAYS_MS);
+                    } else {
+                        await sbClient.from('pair_messages').delete().eq('chat_key', chatKey);
+                    }
+                    return;
+                }
+                const store = getPreviewStore();
+                if (!onlyExpired) {
+                    delete store.messages[chatKey];
+                } else if (store.messages[chatKey]) {
+                    store.messages[chatKey] = store.messages[chatKey].filter(m => now - (m.createdAt || 0) < FOURTEEN_DAYS_MS);
+                }
+                savePreviewStore(store);
+            },
+            async createReport(reportObj) {
+                if (backendConfig.provider === 'firebase' && db) {
+                    await addDoc(reportsCol(), reportObj);
+                    return;
+                }
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    await sbClient.from('pair_reports').insert(reportObj);
+                    return;
+                }
+                const store = getPreviewStore();
+                store.reports.unshift({ id: 'r_' + Date.now(), ...reportObj });
+                savePreviewStore(store);
+            }
+        };
+
+        window.toggleBackendConfigDrawer = function() {
+            const drawer = document.getElementById('drawer-backend-config');
+            const isHidden = drawer.classList.contains('hidden');
+            drawer.classList.toggle('hidden', !isHidden);
+            if (isHidden) {
+                document.getElementById('cfg-provider').value = backendConfig.provider || 'preview';
+                window.renderConfigProviderFields();
+            }
+        };
+
+        window.renderConfigProviderFields = function() {
+            const provider = document.getElementById('cfg-provider').value;
+            const fields = document.getElementById('cfg-fields');
+            if (provider === 'supabase') {
+                fields.innerHTML = `
+                    <input type="text" id="cfg-sb-url" class="input-flat" placeholder="Supabase Project URL" value="${escapeHtml(backendConfig.supabase?.url || '')}">
+                    <input type="text" id="cfg-sb-key" class="input-flat" placeholder="Supabase Anon Key" value="${escapeHtml(backendConfig.supabase?.anonKey || '')}">
+                `;
+            } else if (provider === 'firebase') {
+                const fb = backendConfig.firebase || {};
+                fields.innerHTML = `
+                    <input type="text" id="cfg-fb-api" class="input-flat" placeholder="apiKey" value="${escapeHtml(fb.apiKey || '')}">
+                    <input type="text" id="cfg-fb-domain" class="input-flat" placeholder="authDomain" value="${escapeHtml(fb.authDomain || '')}">
+                    <input type="text" id="cfg-fb-project" class="input-flat" placeholder="projectId" value="${escapeHtml(fb.projectId || '')}">
+                    <input type="text" id="cfg-fb-app" class="input-flat" placeholder="appId" value="${escapeHtml(fb.appId || '')}">
+                `;
+            } else {
+                fields.innerHTML = `<div class="text-[12px] opacity-60">추가 키 없이 즉시 동작합니다.</div>`;
+            }
+        };
+
+        window.saveBackendConfig = async function() {
+            const provider = document.getElementById('cfg-provider').value;
+            const nextConfig = {
+                provider,
+                supabase: {
+                    url: document.getElementById('cfg-sb-url')?.value.trim() || '',
+                    anonKey: document.getElementById('cfg-sb-key')?.value.trim() || ''
+                },
+                firebase: {
+                    ...(backendConfig.firebase || {}),
+                    apiKey: document.getElementById('cfg-fb-api')?.value.trim() || '',
+                    authDomain: document.getElementById('cfg-fb-domain')?.value.trim() || '',
+                    projectId: document.getElementById('cfg-fb-project')?.value.trim() || '',
+                    appId: document.getElementById('cfg-fb-app')?.value.trim() || ''
+                }
+            };
+            backendConfig = nextConfig;
+            try { sessionStorage.setItem(RUNTIME_CONFIG_KEY, JSON.stringify(nextConfig)); } catch (_) {}
+            await initBackendClient();
+            if (state.currentUser) startDataListeners();
+            const status = document.getElementById('cfg-status');
+            status.textContent = '설정이 저장되었습니다.';
+            status.classList.remove('hidden');
+        };
+
+        function getChatKey(id1, id2) {
+            return [id1, id2].sort().join('__');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function containsBannedWords(text) {
+            const lower = text.toLowerCase();
+            return BANNED_WORDS.some(w => lower.includes(w));
+        }
+
+        function formatTime(ts) {
+            const d = new Date(ts);
+            const h = String(d.getHours()).padStart(2, '0');
+            const m = String(d.getMinutes()).padStart(2, '0');
+            return `${h}:${m}`;
+        }
+
+        function getDefaultAvatarHtml(name, sizeClass = 'w-10 h-10') {
+            const initial = name ? escapeHtml(name.charAt(0)) : 'p';
+            return `<div class="avatar ${sizeClass} flex items-center justify-center text-[13px] font-medium bg-[#ECEEEF] text-[#1B1B1B]">${initial}</div>`;
+        }
+
+        function getAvatarHtml(user, sizeClass = 'w-10 h-10') {
+            if (user && user.photo) {
+                return `<img src="${user.photo}" alt="" class="avatar ${sizeClass}">`;
+            }
+            return getDefaultAvatarHtml(user ? user.member || user.id : '', sizeClass);
+        }
+
+        function compressImageFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxSize = 240;
+                        let { width, height } = img;
+                        if (width > height && width > maxSize) {
+                            height = Math.round((height * maxSize) / width);
+                            width = maxSize;
+                        } else if (height > maxSize) {
+                            width = Math.round((width * maxSize) / height);
+                            height = maxSize;
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', 0.75));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function applyUsersMap(map) {
+            state.usersMap = map;
+            if (state.currentUser && map[state.currentUser.id]) {
+                state.currentUser = map[state.currentUser.id];
+                if (state.currentUser.banned) {
+                    window.handleLogout('타 회원에 의해 신고된 사용자입니다');
+                    return;
+                }
+            }
+            renderFeed();
+            renderMembers();
+            renderChats();
+            if (state.activeChatPartnerId) {
+                const partner = state.usersMap[state.activeChatPartnerId];
+                if (partner && partner.banned) showBannedChatOverlay();
+            }
+        }
+
+        function startDataListeners() {
+            stopDataListeners();
+            if (backendConfig.provider === 'firebase' && db && auth?.currentUser) {
+                const unsubUsers = onSnapshot(usersCol(), (snap) => {
+                    const map = {};
+                    snap.forEach(d => { map[d.id] = { id: d.id, ...d.data() }; });
+                    applyUsersMap(map);
+                }, (err) => console.error('Users listener error:', err));
+
+                const unsubPosts = onSnapshot(postsCol(), (snap) => {
+                    const list = [];
+                    snap.forEach(d => { list.push({ id: d.id, ...d.data() }); });
+                    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    state.posts = list;
+                    renderFeed();
+                }, (err) => console.error('Posts listener error:', err));
+
+                const unsubReqs = onSnapshot(requestsCol(), (snap) => {
+                    const list = [];
+                    snap.forEach(d => { list.push({ id: d.id, ...d.data() }); });
+                    state.friendRequests = list;
+                    renderMembers();
+                    renderChats();
+                }, (err) => console.error('Requests listener error:', err));
+
+                state.unsubscribes = [unsubUsers, unsubPosts, unsubReqs];
+                return;
+            }
+
+            const syncNonFirebase = async () => {
+                if (backendConfig.provider === 'supabase' && sbClient) {
+                    const [uRes, pRes, rRes] = await Promise.all([
+                        sbClient.from('pair_users').select('*'),
+                        sbClient.from('pair_posts').select('*'),
+                        sbClient.from('pair_friend_requests').select('*')
+                    ]);
+                    const map = {};
+                    (uRes.data || []).forEach(u => { map[u.id] = u; });
+                    applyUsersMap(map);
+                    state.posts = (pRes.data || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    state.friendRequests = rRes.data || [];
+                    renderFeed(); renderMembers(); renderChats();
+                } else {
+                    const store = getPreviewStore();
+                    applyUsersMap(store.users || {});
+                    state.posts = [...(store.posts || [])].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    state.friendRequests = Object.values(store.friendRequests || {});
+                    renderFeed(); renderMembers(); renderChats();
+                }
+            };
+            syncNonFirebase();
+            sbPollTimer = setInterval(syncNonFirebase, 2500);
+        }
+
+        function stopDataListeners() {
+            state.unsubscribes.forEach(fn => fn());
+            state.unsubscribes = [];
+            if (sbPollTimer) { clearInterval(sbPollTimer); sbPollTimer = null; }
+            if (state.unsubChat) { state.unsubChat(); state.unsubChat = null; }
+        }
+
+        window.showModal = function(htmlContent, allowBackdropClose = true) {
+            const overlay = document.getElementById('modal-overlay');
+            document.getElementById('modal-content').innerHTML = htmlContent;
+            overlay.dataset.closable = allowBackdropClose ? 'true' : 'false';
+            overlay.classList.remove('hidden');
+        };
+
+        window.closeModal = function() {
+            document.getElementById('modal-overlay').classList.add('hidden');
+        };
+
+        window.handleModalBackdropClick = function(e) {
+            const overlay = document.getElementById('modal-overlay');
+            if (e.target === overlay && overlay.dataset.closable === 'true') {
+                window.closeModal();
+            }
+        };
+
+        window.setAuthMode = function(mode) {
+            const loginTab = document.getElementById('tab-login');
+            const signupTab = document.getElementById('tab-signup');
+            const loginForm = document.getElementById('form-login');
+            const signupForm = document.getElementById('form-signup');
+            document.getElementById('auth-message').classList.add('hidden');
+
+            if (mode === 'login') {
+                loginTab.className = 'flex-1 btn-dark';
+                signupTab.className = 'flex-1 btn-flat';
+                loginForm.classList.remove('hidden');
+                signupForm.classList.add('hidden');
+            } else {
+                signupTab.className = 'flex-1 btn-dark';
+                loginTab.className = 'flex-1 btn-flat';
+                signupForm.classList.remove('hidden');
+                loginForm.classList.add('hidden');
+            }
+        };
+
+        function showAuthMessage(text) {
+            const msg = document.getElementById('auth-message');
+            msg.textContent = text;
+            msg.classList.remove('hidden');
+        }
+
+        window.handleLogin = async function(e) {
+            e.preventDefault();
+            if (backendConfig.provider === 'firebase' && !auth?.currentUser) await ensureFirebaseAuth();
+
+            const id = document.getElementById('login-id').value.trim();
+            const pw = document.getElementById('login-pw').value.trim();
+            if (!id || !pw) return;
+
+            try {
+                const user = await backend.getUser(id);
+                if (!user || user.pw !== pw) {
+                    showAuthMessage('아이디 또는 비밀번호가 일치하지 않습니다.');
+                    return;
+                }
+                if (user.banned) {
+                    showAuthMessage('타 회원에 의해 신고된 사용자입니다');
+                    return;
+                }
+
+                state.currentUser = user;
+                startDataListeners();
+                if (!user.profileCompleted) {
+                    openProfileSetup();
+                } else {
+                    enterMainApp();
+                }
+            } catch (err) {
+                console.error(err);
+                showAuthMessage('로그인 중 오류가 발생했습니다.');
+            }
+        };
+
+        window.handleSignup = async function(e) {
+            e.preventDefault();
+            if (backendConfig.provider === 'firebase' && !auth?.currentUser) await ensureFirebaseAuth();
+
+            const id = document.getElementById('signup-id').value.trim();
+            const pw = document.getElementById('signup-pw').value.trim();
+            const q1 = document.getElementById('quiz-1').value.trim();
+            const q2 = document.getElementById('quiz-2').value.trim();
+            const q3 = document.getElementById('quiz-3').value.trim();
+
+            if (!id || !pw) return showAuthMessage('아이디와 비밀번호를 모두 입력해 주세요.');
+            if (q1 !== '성인 완찾' || q2 !== '<>' || q3 !== 'ffznam') {
+                showAuthMessage('문제의 정답이 일치하지 않습니다.');
+                return;
+            }
+
+            try {
+                const existing = await backend.getUser(id);
+                if (existing) {
+                    showAuthMessage('이미 사용 중인 아이디입니다.');
+                    return;
+                }
+
+                const newUser = {
+                    id, pw, age: '', purpose: '', group: '', member: '', photo: '',
+                    profileCompleted: false, banned: false, createdAt: Date.now()
+                };
+                await backend.createUser(id, newUser);
+                state.currentUser = newUser;
+                startDataListeners();
+                openProfileSetup();
+            } catch (err) {
+                console.error(err);
+                showAuthMessage('회원가입 중 오류가 발생했습니다.');
+            }
+        };
+
+        window.handleLogout = function(optionalMsg) {
+            stopDataListeners();
+            state.currentUser = null;
+            state.activeChatPartnerId = null;
+            document.getElementById('screen-main').classList.add('hidden');
+            document.getElementById('screen-profile-setup').classList.add('hidden');
+            document.getElementById('screen-chat-room').classList.add('hidden');
+            document.getElementById('screen-auth').classList.remove('hidden');
+            document.getElementById('login-id').value = '';
+            document.getElementById('login-pw').value = '';
+            window.setAuthMode('login');
+            if (optionalMsg) showAuthMessage(optionalMsg);
+        };
+
+        function openProfileSetup() {
+            document.getElementById('screen-auth').classList.add('hidden');
+            document.getElementById('screen-main').classList.add('hidden');
+            document.getElementById('screen-profile-setup').classList.remove('hidden');
+
+            formDraft = {
+                age: state.currentUser.age || '',
+                purpose: state.currentUser.purpose || '',
+                group: state.currentUser.group || '',
+                member: state.currentUser.member || '',
+                photo: state.currentUser.photo || ''
+            };
+            renderProfileForm('profile-setup-form-container', false);
+        }
+
+        function renderProfileForm(containerId, isEditMode) {
+            const container = document.getElementById(containerId);
+            const selectedGroupObj = GROUP_OPTIONS.find(g => g.group === formDraft.group);
+
+            const photoPreview = formDraft.photo
+                ? `<img src="${formDraft.photo}" class="avatar w-20 h-20 mx-auto mb-2">`
+                : `<div class="avatar w-20 h-20 mx-auto mb-2 flex items-center justify-center text-[13px] bg-[#ECEEEF]">사진 없음</div>`;
+
+            container.innerHTML = `
+                <div class="flex flex-col gap-6">
+                    <div class="text-center">
+                        ${photoPreview}
+                        <label class="btn-flat text-[12px] py-2 px-4 inline-block cursor-pointer">
+                            프로필 사진 선택
+                            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, '${containerId}', ${isEditMode})">
+                        </label>
+                    </div>
+
+                    <div class="bg-[#ECEEEF] rounded-lg p-3 flex justify-between items-center text-[13px]">
+                        <span>프로필 이름</span>
+                        <span class="font-semibold">${formDraft.member ? escapeHtml(formDraft.member) : '미선택'}</span>
+                    </div>
+
+                    <div>
+                        <div class="text-[13px] font-medium mb-2">나이 선택</div>
+                        <div class="flex gap-2">
+                            ${AGE_OPTIONS.map(age => `
+                                <button type="button" class="chip flex-1 ${formDraft.age === age ? 'selected' : ''}" onclick="updateDraft('age', '${age}', '${containerId}', ${isEditMode})">${age}</button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-[13px] font-medium mb-2">구인 목적</div>
+                        <div class="flex gap-2">
+                            ${PURPOSE_OPTIONS.map(p => `
+                                <button type="button" class="chip flex-1 ${formDraft.purpose === p ? 'selected' : ''}" onclick="updateDraft('purpose', '${p}', '${containerId}', ${isEditMode})">${p}</button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-[13px] font-medium mb-2">옵션 선택</div>
+                        <div class="flex flex-wrap gap-2">
+                            ${GROUP_OPTIONS.map(g => `
+                                <button type="button" class="chip ${formDraft.group === g.group ? 'selected' : ''}" onclick="updateDraftGroup('${g.group}', '${containerId}', ${isEditMode})">${g.group}</button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    ${selectedGroupObj ? `
+                        <div>
+                            <div class="text-[13px] font-medium mb-2">세부 선택 (${selectedGroupObj.group})</div>
+                            <div class="flex flex-wrap gap-2">
+                                ${selectedGroupObj.members.map(m => `
+                                    <button type="button" class="chip ${formDraft.member === m ? 'selected' : ''}" onclick="updateDraft('member', '${m}', '${containerId}', ${isEditMode})">${m}</button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <button type="button" class="btn-dark w-full mt-2" onclick="saveProfile(${isEditMode})">
+                        ${isEditMode ? '저장하기' : '완료'}
+                    </button>
+                </div>
+            `;
+        }
+
+        window.updateDraft = function(field, value, containerId, isEditMode) {
+            formDraft[field] = value;
+            renderProfileForm(containerId, isEditMode);
+        };
+
+        window.updateDraftGroup = function(group, containerId, isEditMode) {
+            formDraft.group = group;
+            formDraft.member = '';
+            renderProfileForm(containerId, isEditMode);
+        };
+
+        window.handlePhotoUpload = async function(e, containerId, isEditMode) {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                formDraft.photo = await compressImageFile(file);
+                renderProfileForm(containerId, isEditMode);
+            } catch (err) {
+                console.error('Image compression failed:', err);
+            }
+        };
+
+        window.saveProfile = async function(isEditMode) {
+            const msgId = isEditMode ? 'profile-edit-message' : 'setup-message';
+            const msgEl = document.getElementById(msgId);
+
+            if (!formDraft.age || !formDraft.purpose || !formDraft.group || !formDraft.member) {
+                msgEl.textContent = '모든 항목을 선택해 주세요.';
+                msgEl.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                await backend.updateUser(state.currentUser.id, {
+                    age: formDraft.age,
+                    purpose: formDraft.purpose,
+                    group: formDraft.group,
+                    member: formDraft.member,
+                    photo: formDraft.photo,
+                    profileCompleted: true
+                });
+                state.currentUser = { ...state.currentUser, ...formDraft, profileCompleted: true };
+
+                if (isEditMode) {
+                    msgEl.textContent = '저장되었습니다.';
+                    msgEl.classList.remove('hidden');
+                    setTimeout(() => msgEl.classList.add('hidden'), 2000);
+                } else {
+                    msgEl.classList.add('hidden');
+                    enterMainApp();
+                }
+            } catch (err) {
+                console.error(err);
+                msgEl.textContent = '저장 중 오류가 발생했습니다.';
+                msgEl.classList.remove('hidden');
+            }
+        };
+
+        function enterMainApp() {
+            document.getElementById('screen-auth').classList.add('hidden');
+            document.getElementById('screen-profile-setup').classList.add('hidden');
+            document.getElementById('screen-main').classList.remove('hidden');
+            window.switchTab('feed');
+        }
+
+        window.switchTab = function(tabName) {
+            state.currentTab = tabName;
+            ['feed', 'members', 'chats', 'profile'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+            });
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabName;
+                btn.classList.toggle('font-semibold', active);
+                btn.classList.toggle('font-normal', !active);
+                btn.classList.toggle('opacity-60', !active);
+            });
+
+            const titles = { feed: '피드', members: '회원', chats: '대화', profile: '프로필' };
+            document.getElementById('header-title').textContent = titles[tabName];
+
+            if (tabName === 'feed') renderFeed();
+            if (tabName === 'members') renderMembers();
+            if (tabName === 'chats') renderChats();
+            if (tabName === 'profile' && state.currentUser) {
+                formDraft = {
+                    age: state.currentUser.age || '',
+                    purpose: state.currentUser.purpose || '',
+                    group: state.currentUser.group || '',
+                    member: state.currentUser.member || '',
+                    photo: state.currentUser.photo || ''
+                };
+                renderProfileForm('profile-edit-form-container', true);
+            }
+        };
+
+        window.handleCreatePost = async function() {
+            if (!state.currentUser) return;
+            const input = document.getElementById('feed-input');
+            const err = document.getElementById('feed-error');
+            const text = input.value.trim();
+
+            if (!text) return;
+            if (containsBannedWords(text)) {
+                err.textContent = '비방, 욕설 또는 불쾌감을 줄 수 있는 내용은 게시할 수 없습니다.';
+                err.classList.remove('hidden');
+                return;
+            }
+
+            err.classList.add('hidden');
+            try {
+                await backend.createPost({
+                    authorId: state.currentUser.id,
+                    text,
+                    createdAt: Date.now()
+                });
+                input.value = '';
+            } catch (e) {
+                console.error(e);
+                err.textContent = '게시 중 오류가 발생했습니다.';
+                err.classList.remove('hidden');
+            }
+        };
+
+        function renderFeed() {
+            const list = document.getElementById('feed-list');
+            const visiblePosts = state.posts.filter(p => {
+                const author = state.usersMap[p.authorId];
+                return author && !author.banned;
+            });
+
+            if (visiblePosts.length === 0) {
+                list.innerHTML = `<div class="text-center text-[13px] py-10 opacity-60">게시글이 없습니다.</div>`;
+                return;
+            }
+
+            list.innerHTML = visiblePosts.map(p => {
+                const author = state.usersMap[p.authorId];
+                return `
+                    <div class="bg-[#ECEEEF] rounded-xl p-3.5 flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <button class="flex items-center gap-2 text-left" onclick="openMemberProfile('${author.id}')">
+                                ${getAvatarHtml(author, 'w-7 h-7')}
+                                <span class="text-[13px] font-semibold">${escapeHtml(author.member || author.id)}</span>
+                            </button>
+                            <span class="text-[11px] opacity-60">${formatTime(p.createdAt)}</span>
+                        </div>
+                        <div class="text-95pt">${escapeHtml(p.text)}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function getFriendshipStatus(otherId) {
+            if (!state.currentUser) return { status: 'none', req: null };
+            const myId = state.currentUser.id;
+            const req = state.friendRequests.find(r =>
+                (r.fromId === myId && r.toId === otherId) ||
+                (r.fromId === otherId && r.toId === myId)
+            );
+            if (!req) return { status: 'none', req: null };
+            return { status: req.status, req };
+        }
+
+        function renderMembers() {
+            if (!state.currentUser) return;
+            const myId = state.currentUser.id;
+
+            const incoming = state.friendRequests.filter(r =>
+                r.toId === myId &&
+                r.status === 'pending' &&
+                state.usersMap[r.fromId] &&
+                !state.usersMap[r.fromId].banned
+            );
+            const incomingSection = document.getElementById('incoming-requests-section');
+            const incomingList = document.getElementById('incoming-requests-list');
+
+            if (incoming.length > 0) {
+                incomingSection.classList.remove('hidden');
+                incomingList.innerHTML = incoming.map(r => {
+                    const sender = state.usersMap[r.fromId];
+                    return `
+                        <div class="bg-[#ECEEEF] rounded-xl p-3 flex items-center justify-between">
+                            <button class="flex items-center gap-2.5 text-left" onclick="openMemberProfile('${sender.id}')">
+                                ${getAvatarHtml(sender, 'w-9 h-9')}
+                                <div>
+                                    <div class="text-[13px] font-semibold">${escapeHtml(sender.member || sender.id)}</div>
+                                    <div class="text-[11px] opacity-70">${escapeHtml(sender.group)} / ${escapeHtml(sender.age)}</div>
+                                </div>
+                            </button>
+                            <div class="flex gap-1.5">
+                                <button class="btn-dark text-[12px] py-1.5 px-3" onclick="respondFriendRequest('${r.id}', 'accepted')">수락</button>
+                                <button class="btn-flat bg-[#E2E5E7] text-[12px] py-1.5 px-3" onclick="respondFriendRequest('${r.id}', 'declined')">거절</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                incomingSection.classList.add('hidden');
+            }
+
+            const others = Object.values(state.usersMap).filter(u => u.id !== myId && !u.banned && u.profileCompleted);
+            const membersList = document.getElementById('members-list');
+
+            if (others.length === 0) {
+                membersList.innerHTML = `<div class="text-center text-[13px] py-8 opacity-60">회원이 없습니다.</div>`;
+                return;
+            }
+
+            membersList.innerHTML = others.map(u => {
+                const { status, req } = getFriendshipStatus(u.id);
+                let actionHtml = '';
+                if (status === 'none' || status === 'declined') {
+                    actionHtml = `<button class="btn-dark text-[12px] py-1.5 px-3" onclick="sendFriendRequest('${u.id}')">친구 추가</button>`;
+                } else if (status === 'pending' && req.fromId === myId) {
+                    actionHtml = `<span class="text-[12px] opacity-60 px-2">요청됨</span>`;
+                } else if (status === 'pending' && req.toId === myId) {
+                    actionHtml = `<button class="btn-dark text-[12px] py-1.5 px-3" onclick="respondFriendRequest('${req.id}', 'accepted')">친구 수락</button>`;
+                } else if (status === 'accepted') {
+                    actionHtml = `<button class="btn-flat bg-[#E2E5E7] text-[12px] py-1.5 px-3" onclick="openChatRoom('${u.id}')">대화</button>`;
+                }
+
+                return `
+                    <div class="bg-[#ECEEEF] rounded-xl p-3 flex items-center justify-between">
+                        <button class="flex items-center gap-3 text-left flex-1" onclick="openMemberProfile('${u.id}')">
+                            ${getAvatarHtml(u, 'w-10 h-10')}
+                            <div>
+                                <div class="text-[14px] font-semibold">${escapeHtml(u.member || u.id)}</div>
+                                <div class="text-[12px] opacity-70">${escapeHtml(u.group)} / ${escapeHtml(u.age)} / ${escapeHtml(u.purpose)}</div>
+                            </div>
+                        </button>
+                        ${actionHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.openMemberProfile = function(userId) {
+            const u = state.usersMap[userId];
+            if (!u || u.banned) return;
+            const { status, req } = getFriendshipStatus(userId);
+            const isSelf = state.currentUser && userId === state.currentUser.id;
+
+            let actionBtn = '';
+            if (!isSelf) {
+                if (status === 'none' || status === 'declined') {
+                    actionBtn = `<button class="btn-dark w-full mt-4" onclick="sendFriendRequest('${u.id}'); closeModal();">친구 추가</button>`;
+                } else if (status === 'accepted') {
+                    actionBtn = `<button class="btn-dark w-full mt-4" onclick="closeModal(); openChatRoom('${u.id}');">대화하기</button>`;
+                } else if (status === 'pending' && req.toId === state.currentUser.id) {
+                    actionBtn = `<button class="btn-dark w-full mt-4" onclick="respondFriendRequest('${req.id}', 'accepted'); closeModal();">친구 수락</button>`;
+                } else {
+                    actionBtn = `<div class="text-[12px] opacity-60 mt-4">친구 요청을 보냈습니다.</div>`;
+                }
+            }
+
+            window.showModal(`
+                <div class="flex flex-col items-center gap-2">
+                    ${getAvatarHtml(u, 'w-20 h-20')}
+                    <div class="text-[16px] font-semibold mt-1">${escapeHtml(u.member || u.id)}</div>
+                    <div class="w-full bg-[#ECEEEF] rounded-lg p-3 mt-2 text-[13px] flex flex-col gap-1.5 text-left">
+                        <div class="flex justify-between"><span class="opacity-70">옵션</span><span>${escapeHtml(u.group)}</span></div>
+                        <div class="flex justify-between"><span class="opacity-70">세부 선택</span><span>${escapeHtml(u.member)}</span></div>
+                        <div class="flex justify-between"><span class="opacity-70">나이</span><span>${escapeHtml(u.age)}</span></div>
+                        <div class="flex justify-between"><span class="opacity-70">목적</span><span>${escapeHtml(u.purpose)}</span></div>
+                    </div>
+                    ${actionBtn}
+                    <button class="btn-flat w-full mt-2" onclick="closeModal()">닫기</button>
+                </div>
+            `);
+        };
+
+        window.sendFriendRequest = async function(toId) {
+            if (!state.currentUser) return;
+            const myId = state.currentUser.id;
+            const reqKey = getChatKey(myId, toId);
+            try {
+                await backend.upsertFriendRequest(reqKey, {
+                    fromId: myId,
+                    toId,
+                    status: 'pending',
+                    updatedAt: Date.now()
+                });
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        window.respondFriendRequest = async function(reqId, status) {
+            try {
+                await backend.updateFriendRequest(reqId, { status, updatedAt: Date.now() });
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        function renderChats() {
+            if (!state.currentUser) return;
+            const myId = state.currentUser.id;
+            const friends = state.friendRequests
+                .filter(r => r.status === 'accepted' && (r.fromId === myId || r.toId === myId))
+                .map(r => r.fromId === myId ? r.toId : r.fromId);
+
+            const list = document.getElementById('chat-list');
+            if (friends.length === 0) {
+                list.innerHTML = `<div class="text-center text-[13px] py-10 opacity-60">대화 가능한 친구가 없습니다.</div>`;
+                return;
+            }
+
+            list.innerHTML = friends.map(fid => {
+                const friend = state.usersMap[fid];
+                if (!friend) return '';
+                const displayName = friend.banned ? '알 수 없음' : escapeHtml(friend.member || friend.id);
+                const subtitle = friend.banned ? '타 회원에 의해 신고된 사용자입니다' : `${escapeHtml(friend.group)} / ${escapeHtml(friend.age)}`;
+
+                return `
+                    <button class="bg-[#ECEEEF] rounded-xl p-3.5 flex items-center gap-3 w-full text-left" onclick="openChatRoom('${fid}')">
+                        ${friend.banned ? getDefaultAvatarHtml('!', 'w-10 h-10') : getAvatarHtml(friend, 'w-10 h-10')}
+                        <div class="flex-1 min-w-0">
+                            <div class="text-[14px] font-semibold truncate">${displayName}</div>
+                            <div class="text-95pt opacity-70 truncate">${subtitle}</div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function showBannedChatOverlay() {
+            document.getElementById('chat-room-title').textContent = '';
+            document.getElementById('chat-messages-area').classList.add('hidden');
+            document.getElementById('chat-input-form').classList.add('hidden');
+            document.getElementById('chat-banned-notice').classList.remove('hidden');
+        }
+
+        window.openChatRoom = function(partnerId) {
+            if (!state.currentUser) return;
+            state.activeChatPartnerId = partnerId;
+            const partner = state.usersMap[partnerId];
+            document.getElementById('screen-chat-room').classList.remove('hidden');
+
+            if (!partner || partner.banned) {
+                showBannedChatOverlay();
+                return;
+            }
+
+            document.getElementById('chat-room-title').textContent = partner.member || partner.id;
+            document.getElementById('chat-messages-area').classList.remove('hidden');
+            document.getElementById('chat-input-form').classList.remove('hidden');
+            document.getElementById('chat-banned-notice').classList.add('hidden');
+
+            if (state.unsubChat) state.unsubChat();
+            const chatKey = getChatKey(state.currentUser.id, partnerId);
+
+            if (backendConfig.provider === 'firebase' && db) {
+                state.unsubChat = onSnapshot(chatMessagesCol(chatKey), (snap) => {
+                    const now = Date.now();
+                    const msgs = [];
+                    snap.forEach(d => {
+                        const data = d.data();
+                        if (now - (data.createdAt || 0) >= FOURTEEN_DAYS_MS) {
+                            deleteDoc(chatMessageDoc(chatKey, d.id)).catch(() => {});
+                        } else {
+                            msgs.push({ id: d.id, ...data });
+                        }
+                    });
+                    msgs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                    state.activeMessages = msgs;
+                    renderChatMessages();
+                }, (err) => console.error('Chat listener error:', err));
+            } else {
+                const syncChat = async () => {
+                    const now = Date.now();
+                    if (backendConfig.provider === 'supabase' && sbClient) {
+                        const { data } = await sbClient.from('pair_messages').select('*').eq('chat_key', chatKey);
+                        state.activeMessages = (data || [])
+                            .filter(m => now - (m.createdAt || 0) < FOURTEEN_DAYS_MS)
+                            .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                    } else {
+                        const store = getPreviewStore();
+                        state.activeMessages = (store.messages[chatKey] || [])
+                            .filter(m => now - (m.createdAt || 0) < FOURTEEN_DAYS_MS)
+                            .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                    }
+                    renderChatMessages();
+                };
+                syncChat();
+                const timer = setInterval(syncChat, 1500);
+                state.unsubChat = () => clearInterval(timer);
+            }
+
+            if (!state.seen14DayNoticeFor[partnerId]) {
+                state.seen14DayNoticeFor[partnerId] = true;
+                window.showModal(`
+                    <div class="text-[14px] mb-5 leading-relaxed">대화 기록이 14일 후 사라집니다</div>
+                    <button class="btn-dark w-full" onclick="closeModal()">확인</button>
+                `, false);
+            }
+        };
+
+        window.closeChatRoom = function() {
+            if (state.unsubChat) {
+                state.unsubChat();
+                state.unsubChat = null;
+            }
+            state.activeChatPartnerId = null;
+            state.activeMessages = [];
+            document.getElementById('screen-chat-room').classList.add('hidden');
+        };
+
+        function renderChatMessages() {
+            const area = document.getElementById('chat-messages-area');
+            if (!state.currentUser) return;
+            const myId = state.currentUser.id;
+            area.innerHTML = state.activeMessages.map(m => {
+                const isMine = m.senderId === myId;
+                return `
+                    <div class="${isMine ? 'bubble-mine' : 'bubble-other'}">
+                        <div class="text-95pt">${escapeHtml(m.text)}</div>
+                    </div>
+                `;
+            }).join('');
+            area.scrollTop = area.scrollHeight;
+        }
+
+        window.handleSendMessage = async function(e) {
+            e.preventDefault();
+            const partnerId = state.activeChatPartnerId;
+            if (!partnerId || !state.currentUser) return;
+            const partner = state.usersMap[partnerId];
+            if (!partner || partner.banned) return;
+
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const chatKey = getChatKey(state.currentUser.id, partnerId);
+            input.value = '';
+            try {
+                await backend.sendMessage(chatKey, {
+                    senderId: state.currentUser.id,
+                    text,
+                    createdAt: Date.now()
+                });
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        window.handleLeaveChat = async function() {
+            const partnerId = state.activeChatPartnerId;
+            if (!partnerId || !state.currentUser) return;
+            const chatKey = getChatKey(state.currentUser.id, partnerId);
+            try {
+                await backend.deleteExpiredOrAllMessages(chatKey, false);
+            } catch (err) {
+                console.error(err);
+            }
+            window.closeChatRoom();
+        };
+
+        window.handleReportUser = async function() {
+            const partnerId = state.activeChatPartnerId;
+            if (!partnerId || !state.currentUser) return;
+            const partner = state.usersMap[partnerId];
+            if (!partner || partner.banned) return;
+
+            const snapshot = state.activeMessages.map(m => ({
+                senderId: m.senderId,
+                text: m.text,
+                createdAt: m.createdAt
+            }));
+
+            try {
+                await backend.createReport({
+                    reporterId: state.currentUser.id,
+                    reportedId: partnerId,
+                    createdAt: Date.now(),
+                    messagesSnapshot: snapshot
+                });
+                window.showModal(`
+                    <div class="text-[14px] mb-5">신고가 접수되었습니다.</div>
+                    <button class="btn-dark w-full" onclick="closeModal()">확인</button>
+                `);
+            } catch (err) {
+                console.error(err);
+            }
+        };
+    </script>
+</body>
+</html>
