@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>pair admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: #F8F9FA;
+            --text-color: #1B1B1B;
+            --surface-color: #ECEEEF;
+            --surface-hover: #E2E5E7;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Apple SD Gothic Neo", sans-serif;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+            width: 100%;
+            max-width: 560px;
+            margin: 0 auto;
+            background-color: var(--bg-color);
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .scroll-area {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 16px;
+        }
+        .scroll-area::-webkit-scrollbar { display: none; }
+        .text-95pt {
+            font-size: 9.5pt !important;
+            line-height: 1.5;
+            color: var(--text-color);
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+        .btn-dark {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        .btn-flat {
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <header class="flex items-center justify-between px-4 py-3 shrink-0 bg-[#F8F9FA]">
+            <span class="text-[16px] font-semibold">pair 신고 관리</span>
+            <span id="conn-status" class="text-[11px] opacity-60">연결 중...</span>
+        </header>
+
+        <div id="reports-list" class="scroll-area flex flex-col gap-3 pb-10">
+            <div class="text-center text-[13px] py-10 opacity-60">신고 내역을 불러오는 중입니다.</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            doc,
+            updateDoc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'pair-app';
+        const firebaseConfig = {
+            apiKey: "AIzaSyDrdDeFIhFTpWkPBB-gdI_Dgo7kEVRb_rk",
+            authDomain: "pair-cb10a.firebaseapp.com",
+            projectId: "pair-cb10a",
+            storageBucket: "pair-cb10a.firebasestorage.app",
+            messagingSenderId: "847230363169",
+            appId: "1:847230363169:web:c8ad21565782989cf8a560",
+            measurementId: "G-ZLQB7EXHJR"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'users');
+        const userDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'users', id);
+        const reportsCol = collection(db, 'artifacts', appId, 'public', 'data', 'reports');
+
+        let usersMap = {};
+        let reports = [];
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function formatDateTime(ts) {
+            if (!ts) return '';
+            const d = new Date(ts);
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            const h = String(d.getHours()).padStart(2, '0');
+            const min = String(d.getMinutes()).padStart(2, '0');
+            return `${m}/${day} ${h}:${min}`;
+        }
+
+        function renderReports() {
+            const list = document.getElementById('reports-list');
+            if (reports.length === 0) {
+                list.innerHTML = `<div class="text-center text-[13px] py-10 opacity-60">접수된 신고가 없습니다.</div>`;
+                return;
+            }
+
+            list.innerHTML = reports.map(rep => {
+                const reported = usersMap[rep.reportedId];
+                const isBanned = reported && reported.banned;
+                const snapshot = Array.isArray(rep.messagesSnapshot) ? rep.messagesSnapshot : [];
+
+                return `
+                    <div class="bg-[#ECEEEF] rounded-xl p-4 flex flex-col gap-2">
+                        <div class="flex items-center justify-between text-[13px]">
+                            <span class="font-semibold">신고 대상: ${escapeHtml(rep.reportedId)}</span>
+                            <span class="text-[11px] opacity-60">${formatDateTime(rep.createdAt)}</span>
+                        </div>
+                        <div class="text-[12px] opacity-70">신고자: ${escapeHtml(rep.reporterId)}</div>
+                        <div class="bg-[#F8F9FA] rounded-lg p-3 flex flex-col gap-1 max-h-48 overflow-y-auto">
+                            ${snapshot.length === 0
+                                ? '<div class="text-[12px] opacity-60">대화 내역 없음</div>'
+                                : snapshot.map(m => `
+                                    <div class="text-95pt"><span class="font-semibold">${escapeHtml(m.senderId)}:</span> ${escapeHtml(m.text)}</div>
+                                `).join('')
+                            }
+                        </div>
+                        ${isBanned
+                            ? `<div class="text-[12px] text-center py-2 opacity-60">영구 삭제됨</div>`
+                            : `<button class="btn-dark w-full mt-1" onclick="banUser('${escapeHtml(rep.reportedId)}')">영구 삭제</button>`
+                        }
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.banUser = async function(userId) {
+            try {
+                await updateDoc(userDoc(userId), { banned: true });
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        async function start() {
+            try {
+                try {
+                    await signInAnonymously(auth);
+                } catch (authErr) {
+                    console.warn('Anonymous auth not enabled, continuing without auth:', authErr.code);
+                }
+                document.getElementById('conn-status').textContent = '연결됨';
+
+                onSnapshot(usersCol, (snap) => {
+                    const map = {};
+                    snap.forEach(d => { map[d.id] = { id: d.id, ...d.data() }; });
+                    usersMap = map;
+                    renderReports();
+                });
+
+                onSnapshot(reportsCol, (snap) => {
+                    const list = [];
+                    snap.forEach(d => { list.push({ id: d.id, ...d.data() }); });
+                    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    reports = list;
+                    renderReports();
+                });
+            } catch (err) {
+                console.error(err);
+                document.getElementById('conn-status').textContent = '연결 실패';
+            }
+        }
+
+        start();
+    </script>
+</body>
+</html>
